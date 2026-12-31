@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+  <title>浪漫爱心</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0d10;
+      touch-action: manipulation;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    // 想让某句出现更多次，就在这里多写几遍s
+    const TEXT_MESSAGES = [
+      "我爱你小柔", "我爱你小柔", "我爱你小柔", "我爱你小柔", "我爱你小柔","我爱你小柔","我爱你小柔","我爱你小柔",
+      "好好吃饭", "万事胜意", "别熬夜", "平安喜乐",
+       "天天开心", "岁岁年年", "心想事成", "好好爱自己","祝小柔2027快乐","祝小柔2027快乐","祝小柔2027快乐","祝小柔2027快乐"
+    ];
+    const COLORS = ["#FF6B8B", "#FF8FA3", "#FFB3C1", "#FF4D6D", "#FFC2D1", "#FF758F"];
+
+    let W = 0, H = 0, DPR = 1;
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function heartPoint(t, scale) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y = -(
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+      );
+      return [x * scale, y * scale];
+    }
+
+    const particles = [];
+    let visibleCount = 0; // 当前已经“画”出来的文字数量
+    let phase = 0;
+    let stage = "draw";   // "draw"（用文字沿轮廓画心） -> "pulse"（跳动） -> "spread"（扩散）
+
+    function initParticles(count = 120) {
+      particles.length = 0;
+      const cx = W / 2;
+      const cy = H / 2 - 20;
+      const scale = Math.min(W, H) / 42;
+
+      for (let i = 0; i < count; i++) {
+        // 按顺序沿心形轮廓一圈排开
+        const t = (Math.PI * 2 * i) / count;
+        const [hx, hy] = heartPoint(t, scale);
+        particles.push({
+          text: TEXT_MESSAGES[Math.floor(Math.random() * TEXT_MESSAGES.length)],
+          color: COLORS[Math.floor(Math.random() * COLORS.length)],
+          size: 12 + Math.floor(Math.random() * 6),
+          x: cx + hx,
+          y: cy + hy,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: (Math.random() - 0.5) * 1.1,
+          spread: false
+        });
+      }
+      visibleCount = 0;
+      phase = 0;
+      stage = "draw";
+    }
+    initParticles();
+
+    function tick() {
+      ctx.fillStyle = "rgba(13, 13, 16, 0.35)";
+      ctx.fillRect(0, 0, W, H);
+
+      const cx = W / 2;
+      const cy = H / 2 - 20;
+      phase++;
+
+      if (stage === "draw") {
+        // 每 2 帧多冒出 1 个文字，沿着爱心轮廓依次画出来
+        if (phase % 4 === 0 && visibleCount < particles.length) {
+          visibleCount++;
+        }
+        // 画满一圈后进入跳动阶段
+        if (visibleCount >= particles.length) {
+          stage = "pulse";
+          phase = 0;
+        }
+      } else if (stage === "pulse") {
+        // 完整爱心跳动停留大约 200 帧后开始扩散
+        if (phase > 200) {
+          stage = "spread";
+        }
+      }
+
+      const drawLimit = stage === "draw" ? visibleCount : particles.length;
+
+      for (let i = 0; i < drawLimit; i++) {
+        const p = particles[i];
+        let px = p.x;
+        let py = p.y;
+
+        if (stage === "pulse") {
+          const pulse = 1 + 0.045 * Math.sin(phase * 0.04);
+          px = cx + (p.x - cx) * pulse;
+          py = cy + (p.y - cy) * pulse;
+        } else if (stage === "spread") {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < -60 || p.x > W + 60) p.vx *= -1;
+          if (p.y < -30 || p.y > H + 30) p.vy *= -1;
+          px = p.x;
+          py = p.y;
+        }
+
+        ctx.font = `bold ${p.size}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        ctx.fillStyle = p.color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.text, px, py);
+      }
+
+      // 扩散阶段慢慢补充更多漂浮文字
+      if (stage === "spread" && phase % 8 === 0 && particles.length < 360) {
+        particles.push({
+          text: TEXT_MESSAGES[Math.floor(Math.random() * TEXT_MESSAGES.length)],
+          color: COLORS[Math.floor(Math.random() * COLORS.length)],
+          size: 12 + Math.floor(Math.random() * 8),
+          x: Math.random() * W,
+          y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: (Math.random() - 0.5) * 1.1,
+          spread: true
+        });
+      }
+
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    // 点击屏幕重新用文字画一遍爱心
+    canvas.addEventListener("click", () => {
+      initParticles();
+    });
+  </script>
+</body>
+</html>
